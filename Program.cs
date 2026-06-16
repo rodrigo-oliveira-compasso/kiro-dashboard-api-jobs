@@ -65,6 +65,7 @@ builder.Services.AddScoped<ISettingsReadRepository, SettingsReadRepository>();
 builder.Services.AddScoped<S3ClientFactory>();
 builder.Services.AddScoped<UsageDataParser>();
 builder.Services.AddScoped<SyncUsageDataJob>();
+builder.Services.AddScoped<SeedDevelopmentDataJob>();
 
 // CORS
 builder.Services.AddCors(options =>
