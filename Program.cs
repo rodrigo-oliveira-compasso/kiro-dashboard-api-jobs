@@ -102,6 +102,12 @@ RecurringJob.AddOrUpdate<SyncUsageDataJob>(
     job => job.ExecuteAsync(),
     Cron.Hourly);
 
+// Development seed job: manual trigger only (cron set to never fire)
+RecurringJob.AddOrUpdate<SeedDevelopmentDataJob>(
+    "seed-development-data",
+    job => job.ExecuteAsync(),
+    "0 0 31 2 *"); // Feb 31 = never runs automatically
+
 // Ensure usage tables exist
 using (var scope = app.Services.CreateScope())
 {
