@@ -6,8 +6,8 @@ namespace JobsApi.Jobs;
 
 /// <summary>
 /// Development-only job that generates a large volume of realistic fake data
-/// for performance testing. Populates professionals, squads, squad assignments,
-/// and usage_data between 2026-01-01 and yesterday.
+/// for performance testing at scale (5000 professionals).
+/// Populates professionals, squads, squad assignments, and usage_data.
 /// Triggered manually via Hangfire Dashboard — does NOT run automatically.
 /// </summary>
 public class SeedDevelopmentDataJob
@@ -21,7 +21,10 @@ public class SeedDevelopmentDataJob
         "Daniel", "Vinícius", "Carlos", "Eduardo", "Henrique", "João",
         "Ana", "Maria", "Juliana", "Fernanda", "Camila", "Larissa", "Beatriz",
         "Amanda", "Isabela", "Carolina", "Mariana", "Letícia", "Gabriela",
-        "Natália", "Renata", "Priscila", "Tatiane", "Vanessa", "Bruna", "Aline"
+        "Natália", "Renata", "Priscila", "Tatiane", "Vanessa", "Bruna", "Aline",
+        "Ricardo", "Marcelo", "Alexandre", "Fábio", "Sérgio", "Paulo", "Jorge",
+        "Claudio", "Roberto", "Victor", "Hugo", "Arthur", "Caio", "Luan",
+        "Igor", "Renan", "Leandro", "Murilo", "Otávio", "Samuel"
     ];
 
     private static readonly string[] LastNames = [
@@ -29,18 +32,63 @@ public class SeedDevelopmentDataJob
         "Almeida", "Nascimento", "Lima", "Araújo", "Fernandes", "Carvalho",
         "Gomes", "Martins", "Rocha", "Ribeiro", "Alves", "Monteiro", "Barros",
         "Freitas", "Barbosa", "Pinto", "Moura", "Cavalcanti", "Dias", "Castro",
-        "Campos", "Cardoso", "Teixeira"
+        "Campos", "Cardoso", "Teixeira", "Vieira", "Mendes", "Nunes", "Lopes",
+        "Correia", "Azevedo", "Ferreira", "Melo", "Borges", "Cunha",
+        "Duarte", "Fonseca", "Machado", "Andrade", "Ramos", "Pires", "Rezende",
+        "Moreira", "Assis", "Tavares"
     ];
 
     private static readonly string[] SquadNames = [
         "Platform Engineering", "Data Analytics", "Mobile Squad", "Cloud Infrastructure",
         "Security Team", "DevOps", "Frontend Chapter", "Backend Chapter",
         "Machine Learning", "QA Automation", "Product Discovery", "Growth Engineering",
-        "Payments", "Notifications", "Search & Recommendations", "Core API"
+        "Payments", "Notifications", "Search & Recommendations", "Core API",
+        "Identity & Access", "Observability", "Data Platform", "Developer Experience",
+        "Billing", "Onboarding", "Content Management", "Customer Success Engineering",
+        "Internal Tools", "Performance Engineering", "Release Engineering", "SRE",
+        "API Gateway", "Event Streaming", "Real-Time Analytics", "Fraud Detection",
+        "Compliance", "Integration Hub", "Mobile Infrastructure", "Design System",
+        "AI/ML Platform", "Edge Computing", "IoT Platform", "Supply Chain Tech",
+        "Logistics", "Fleet Management", "Route Optimization", "Warehouse Automation",
+        "Partner Integrations", "Marketplace", "Pricing Engine", "Revenue Analytics",
+        "Customer Data Platform", "Experimentation", "Feature Flags", "A/B Testing",
+        "Email Platform", "Push Notifications", "SMS Gateway", "Chat Platform",
+        "Video Streaming", "Audio Processing", "Document Processing", "OCR Engine",
+        "Natural Language", "Computer Vision", "Recommendation Engine", "Personalization",
+        "User Segmentation", "Campaign Manager", "Ad Tech", "Attribution",
+        "Data Warehouse", "ETL Pipeline", "Data Quality", "Master Data",
+        "Governance", "Privacy Engineering", "GDPR Compliance", "Data Retention",
+        "Incident Management", "On-Call Platform", "Status Page", "Alerting",
+        "Cost Optimization", "FinOps", "Resource Management", "Capacity Planning",
+        "Network Engineering", "CDN Platform", "DNS Management", "Load Balancing",
+        "Container Platform", "Service Mesh", "Secrets Management", "PKI",
+        "CI/CD Platform", "Build Systems", "Artifact Management", "Test Infrastructure",
+        "Developer Portal", "API Documentation", "SDK Team", "Client Libraries",
+        "Auth Federation", "SSO Platform", "MFA Engine", "Token Management",
+        "Audit Logging", "Forensics", "Threat Detection", "Vulnerability Management",
+        "Penetration Testing", "Bug Bounty", "Security Operations", "Red Team",
+        "Blue Team", "Purple Team", "Chaos Engineering", "Disaster Recovery",
+        "Backup Systems", "Data Replication", "Multi-Region", "Edge Deployment",
+        "Firmware", "Hardware Integration", "Sensor Data", "Telemetry",
+        "Digital Twin", "Simulation", "3D Rendering", "AR/VR Platform",
+        "Geospatial", "Maps Platform", "Location Services", "Geofencing",
+        "Climate Tech", "Energy Management", "Carbon Tracking", "Sustainability",
+        "Health Tech", "Telemedicine", "EHR Integration", "Clinical Data",
+        "FinTech Core", "Banking API", "Crypto Platform", "Digital Wallet",
+        "Insurance Tech", "Claims Processing", "Underwriting Engine", "Risk Modeling",
+        "EdTech Platform", "Learning Management", "Assessment Engine", "Certification",
+        "HR Tech", "Talent Acquisition", "Performance Management", "Workforce Planning",
+        "Legal Tech", "Contract Management", "E-Discovery", "Regulatory Filing",
+        "PropTech", "Property Management", "Smart Building", "Tenant Experience",
+        "AgriTech", "Crop Monitoring", "Precision Agriculture", "Food Traceability",
+        "RetailTech", "POS Systems", "Inventory Optimization", "Demand Forecasting"
     ];
 
     private static readonly string[] ClientTypes = ["IDE", "CLI", "Web", "API"];
     private static readonly string[] SubscriptionTiers = ["Free", "Pro", "Enterprise"];
+
+    private const int TotalProfessionals = 1100;
+    private const int BatchSize = 10000;
 
     public SeedDevelopmentDataJob(AppDbContext context, ILogger<SeedDevelopmentDataJob> logger)
     {
@@ -50,19 +98,28 @@ public class SeedDevelopmentDataJob
 
     public async Task ExecuteAsync()
     {
-        _logger.LogInformation("SeedDevelopmentDataJob started. Generating fake data...");
+        _logger.LogInformation("SeedDevelopmentDataJob started. Generating data for {Count} professionals...", TotalProfessionals);
 
-        var random = new Random(42); // Fixed seed for reproducibility
+        var random = new Random(42);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var startDate = new DateOnly(2026, 1, 1);
         var endDate = today.AddDays(-1);
         var totalDays = endDate.DayNumber - startDate.DayNumber + 1;
 
-        // --- 1. Create 50 professionals ---
-        _logger.LogInformation("Creating professionals...");
-        var professionals = new List<ProfessionalSeed>();
+        // --- Clean existing data ---
+        _logger.LogInformation("Cleaning existing data...");
+        await _context.Database.ExecuteSqlRawAsync("DELETE FROM squad_professionals");
+        await _context.Database.ExecuteSqlRawAsync("DELETE FROM usage_data");
+        await _context.Database.ExecuteSqlRawAsync("DELETE FROM usage_cache_metadata");
+        await _context.Database.ExecuteSqlRawAsync("DELETE FROM professionals");
+        await _context.Database.ExecuteSqlRawAsync("DELETE FROM squads");
+        _logger.LogInformation("Existing data cleaned.");
 
-        for (int i = 0; i < 50; i++)
+        // --- 1. Create 5000 professionals ---
+        _logger.LogInformation("Creating {Count} professionals...", TotalProfessionals);
+        var professionals = new List<ProfessionalSeed>(TotalProfessionals);
+
+        for (int i = 0; i < TotalProfessionals; i++)
         {
             var firstName = FirstNames[random.Next(FirstNames.Length)];
             var lastName = LastNames[random.Next(LastNames.Length)];
@@ -73,73 +130,89 @@ public class SeedDevelopmentDataJob
             professionals.Add(new ProfessionalSeed(Guid.NewGuid(), awsUserId, name, email));
         }
 
-        // Insert professionals (skip existing by email)
-        await _context.Database.ExecuteSqlRawAsync("""
-            DELETE FROM squad_professionals;
-            DELETE FROM usage_data;
-            DELETE FROM usage_cache_metadata;
-            DELETE FROM professionals;
-            DELETE FROM squads;
-        """);
-
-        foreach (var p in professionals)
+        // Batch insert professionals
+        for (int i = 0; i < professionals.Count; i += 500)
         {
-            await _context.Database.ExecuteSqlRawAsync(
-                """INSERT INTO professionals ("Id", "AwsUserId", "Name", "Email", "CreatedAt") VALUES ({0}, {1}, {2}, {3}, {4})""",
-                p.Id, p.AwsUserId, p.Name, p.Email, DateTime.UtcNow);
+            var batch = professionals.Skip(i).Take(500);
+            var values = string.Join(",\n", batch.Select(p =>
+                $"('{p.Id}', '{p.AwsUserId}', '{EscapeSql(p.Name)}', '{EscapeSql(p.Email)}', now())"));
+
+            await _context.Database.ExecuteSqlRawAsync($"""
+                INSERT INTO professionals ("Id", "AwsUserId", "Name", "Email", "CreatedAt")
+                VALUES {values}
+            """);
         }
 
         _logger.LogInformation("Created {Count} professionals.", professionals.Count);
 
-        // --- 2. Create 16 squads ---
-        _logger.LogInformation("Creating squads...");
-        var squads = new List<SquadSeed>();
+        // --- 2. Create squads ---
+        _logger.LogInformation("Creating {Count} squads...", SquadNames.Length);
+        var squads = new List<SquadSeed>(SquadNames.Length);
 
         foreach (var squadName in SquadNames)
         {
             squads.Add(new SquadSeed(Guid.NewGuid(), squadName, $"Squad responsável por {squadName}"));
         }
 
-        foreach (var s in squads)
-        {
-            await _context.Database.ExecuteSqlRawAsync(
-                """INSERT INTO squads ("Id", "Name", "Description", "CreatedAt") VALUES ({0}, {1}, {2}, {3})""",
-                s.Id, s.Name, s.Description, DateTime.UtcNow);
-        }
+        var squadValues = string.Join(",\n", squads.Select(s =>
+            $"('{s.Id}', '{EscapeSql(s.Name)}', '{EscapeSql(s.Description)}', now())"));
+
+        await _context.Database.ExecuteSqlRawAsync($"""
+            INSERT INTO squads ("Id", "Name", "Description", "CreatedAt")
+            VALUES {squadValues}
+        """);
 
         _logger.LogInformation("Created {Count} squads.", squads.Count);
 
-        // --- 3. Assign professionals to squads (each in 1-3 squads) ---
+        // --- 3. Assign professionals to squads (each in 1-4 squads) ---
         _logger.LogInformation("Assigning professionals to squads...");
         int assignments = 0;
+        var assignmentBatch = new List<string>(2000);
 
-        foreach (var p in professionals)
+        for (int i = 0; i < professionals.Count; i++)
         {
-            var numSquads = random.Next(1, 4); // 1 to 3 squads
-            var assignedSquads = squads.OrderBy(_ => random.Next()).Take(numSquads).ToList();
+            var numSquads = random.Next(1, 5);
+            var assignedSquads = squads.OrderBy(_ => random.Next()).Take(numSquads);
 
             foreach (var s in assignedSquads)
             {
-                await _context.Database.ExecuteSqlRawAsync(
-                    """INSERT INTO squad_professionals ("SquadId", "ProfessionalId", "AssignedAt") VALUES ({0}, {1}, {2})""",
-                    s.Id, p.Id, DateTime.UtcNow);
+                assignmentBatch.Add($"('{s.Id}', '{professionals[i].Id}', now())");
                 assignments++;
             }
+
+            if (assignmentBatch.Count >= 2000)
+            {
+                var batchValues = string.Join(",\n", assignmentBatch);
+                await _context.Database.ExecuteSqlRawAsync($"""
+                    INSERT INTO squad_professionals ("SquadId", "ProfessionalId", "AssignedAt")
+                    VALUES {batchValues}
+                """);
+                assignmentBatch.Clear();
+            }
+        }
+
+        if (assignmentBatch.Count > 0)
+        {
+            var batchValues = string.Join(",\n", assignmentBatch);
+            await _context.Database.ExecuteSqlRawAsync($"""
+                INSERT INTO squad_professionals ("SquadId", "ProfessionalId", "AssignedAt")
+                VALUES {batchValues}
+            """);
         }
 
         _logger.LogInformation("Created {Count} squad assignments.", assignments);
 
-        // --- 4. Generate usage_data: ~50 professionals x ~167 days = ~8,350 base records ---
-        // Each professional is active on ~60-90% of days, with varying intensity
-        _logger.LogInformation("Generating usage data ({TotalDays} days, {ProfCount} professionals)...", totalDays, professionals.Count);
+        // --- 4. Generate usage_data ---
+        // 5000 professionals x ~167 days x ~60-95% activity x 1-3 sessions = ~1M-2M records
+        _logger.LogInformation("Generating usage data ({Days} days, {Profs} professionals). This may take a few minutes...",
+            totalDays, professionals.Count);
 
-        var usageRecords = new List<UsageData>();
-        var batchSize = 5000;
         int totalRecords = 0;
+        var usageBatch = new List<string>(BatchSize);
 
-        foreach (var prof in professionals)
+        for (int profIdx = 0; profIdx < professionals.Count; profIdx++)
         {
-            // Each professional has a base activity level (60-95% of days active)
+            var prof = professionals[profIdx];
             var activityRate = 0.6 + random.NextDouble() * 0.35;
             var tier = SubscriptionTiers[random.Next(SubscriptionTiers.Length)];
             var preferredClient = ClientTypes[random.Next(ClientTypes.Length)];
@@ -147,14 +220,12 @@ public class SeedDevelopmentDataJob
             var currentDate = startDate;
             while (currentDate <= endDate)
             {
-                // Skip some days based on activity rate
                 if (random.NextDouble() > activityRate)
                 {
                     currentDate = currentDate.AddDays(1);
                     continue;
                 }
 
-                // Generate 1-3 records per active day (different client types)
                 var sessionsToday = random.Next(1, 4);
                 for (int s = 0; s < sessionsToday; s++)
                 {
@@ -165,73 +236,72 @@ public class SeedDevelopmentDataJob
                     var overageEnabled = tier == "Enterprise";
                     var overageCredits = overageEnabled && random.NextDouble() > 0.7
                         ? Math.Round(random.NextDouble() * 5, 2) : 0;
+                    var overageCap = overageEnabled ? 50.0 : 0;
 
-                    usageRecords.Add(new UsageData
-                    {
-                        Id = Guid.NewGuid(),
-                        Date = currentDate,
-                        UserId = prof.AwsUserId,
-                        ClientType = clientType,
-                        ChatConversations = conversations,
-                        CreditsUsed = creditsUsed,
-                        OverageCap = overageEnabled ? 50.0 : 0,
-                        OverageCreditsUsed = overageCredits,
-                        OverageEnabled = overageEnabled,
-                        ProfileId = $"profile-{prof.Id.ToString()[..8]}",
-                        SubscriptionTier = tier,
-                        TotalMessages = messages,
-                        CachedAt = DateTime.UtcNow
-                    });
+                    usageBatch.Add(
+                        $"(gen_random_uuid(), '{currentDate:yyyy-MM-dd}', '{prof.AwsUserId}', '{clientType}', " +
+                        $"{conversations}, {creditsUsed.ToString(System.Globalization.CultureInfo.InvariantCulture)}, " +
+                        $"{overageCap.ToString(System.Globalization.CultureInfo.InvariantCulture)}, " +
+                        $"{overageCredits.ToString(System.Globalization.CultureInfo.InvariantCulture)}, " +
+                        $"{(overageEnabled ? "true" : "false")}, 'profile-{prof.Id.ToString()[..8]}', " +
+                        $"'{tier}', {messages}, now())");
                 }
 
                 currentDate = currentDate.AddDays(1);
             }
 
-            // Batch insert to avoid memory pressure
-            if (usageRecords.Count >= batchSize)
+            // Flush batch
+            if (usageBatch.Count >= BatchSize)
             {
-                _context.UsageData.AddRange(usageRecords);
-                await _context.SaveChangesAsync();
-                totalRecords += usageRecords.Count;
-                _logger.LogInformation("Inserted batch: {Total} records so far...", totalRecords);
-                usageRecords.Clear();
+                await InsertUsageBatchAsync(usageBatch);
+                totalRecords += usageBatch.Count;
+                usageBatch.Clear();
+
+                if (totalRecords % 50000 == 0)
+                {
+                    _logger.LogInformation("Progress: {Records} records inserted ({Percent}% professionals processed)...",
+                        totalRecords, (profIdx + 1) * 100 / professionals.Count);
+                }
             }
         }
 
-        // Insert remaining
-        if (usageRecords.Count > 0)
+        // Flush remaining
+        if (usageBatch.Count > 0)
         {
-            _context.UsageData.AddRange(usageRecords);
-            await _context.SaveChangesAsync();
-            totalRecords += usageRecords.Count;
+            await InsertUsageBatchAsync(usageBatch);
+            totalRecords += usageBatch.Count;
         }
 
-        _logger.LogInformation("Generated {Count} usage_data records total.", totalRecords);
+        _logger.LogInformation("Generated {Count} usage_data records.", totalRecords);
 
-        // --- 5. Update usage_cache_metadata for all dates ---
+        // --- 5. Update usage_cache_metadata ---
         _logger.LogInformation("Updating cache metadata...");
 
-        var dateCounts = await _context.UsageData
-            .GroupBy(u => u.Date)
-            .Select(g => new { Date = g.Key, Count = g.Count() })
-            .ToListAsync();
-
-        foreach (var dc in dateCounts)
-        {
-            _context.UsageCacheMetadata.Add(new UsageCacheMetadata
-            {
-                Date = dc.Date,
-                RecordCount = dc.Count,
-                CachedAt = DateTime.UtcNow
-            });
-        }
-
-        await _context.SaveChangesAsync();
+        await _context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO usage_cache_metadata ("Date", "RecordCount", "CachedAt")
+            SELECT "Date", COUNT(*), now()
+            FROM usage_data
+            GROUP BY "Date"
+            ON CONFLICT ("Date") DO UPDATE SET "RecordCount" = EXCLUDED."RecordCount", "CachedAt" = now()
+        """);
 
         _logger.LogInformation(
-            "SeedDevelopmentDataJob completed. Professionals: {Profs}, Squads: {Squads}, Assignments: {Assigns}, Usage records: {Records}, Days: {Days}",
-            professionals.Count, squads.Count, assignments, totalRecords, dateCounts.Count);
+            "SeedDevelopmentDataJob completed. Professionals: {Profs}, Squads: {Squads}, Assignments: {Assigns}, Usage records: {Records}",
+            professionals.Count, squads.Count, assignments, totalRecords);
     }
+
+    private async Task InsertUsageBatchAsync(List<string> batch)
+    {
+        var values = string.Join(",\n", batch);
+        await _context.Database.ExecuteSqlRawAsync($"""
+            INSERT INTO usage_data ("Id", "Date", "UserId", "ClientType", "ChatConversations",
+                "CreditsUsed", "OverageCap", "OverageCreditsUsed", "OverageEnabled",
+                "ProfileId", "SubscriptionTier", "TotalMessages", "CachedAt")
+            VALUES {values}
+        """);
+    }
+
+    private static string EscapeSql(string value) => value.Replace("'", "''");
 
     private record ProfessionalSeed(Guid Id, string AwsUserId, string Name, string Email);
     private record SquadSeed(Guid Id, string Name, string Description);
