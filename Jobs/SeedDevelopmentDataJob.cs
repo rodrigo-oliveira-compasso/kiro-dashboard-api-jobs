@@ -85,7 +85,7 @@ public class SeedDevelopmentDataJob
     ];
 
     private static readonly string[] ClientTypes = ["IDE", "CLI", "Web", "API"];
-    private static readonly string[] SubscriptionTiers = ["Free", "Pro", "Enterprise"];
+    private static readonly string[] SubscriptionTiers = ["Pro", "Pro+", "Pro Max", "Power"];
 
     private const int TotalProfessionals = 1100;
     private const int BatchSize = 10000;
@@ -113,6 +113,20 @@ public class SeedDevelopmentDataJob
         await _context.Database.ExecuteSqlRawAsync("DELETE FROM usage_cache_metadata");
         await _context.Database.ExecuteSqlRawAsync("DELETE FROM professionals");
         await _context.Database.ExecuteSqlRawAsync("DELETE FROM squads");
+        await _context.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS kiro_licenses (
+                "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                "Tier" varchar(50) NOT NULL,
+                "Quantity" integer NOT NULL DEFAULT 0,
+                "CreditsPerLicense" double precision NOT NULL DEFAULT 0,
+                "CreatedAt" timestamp with time zone NOT NULL DEFAULT now(),
+                "UpdatedAt" timestamp with time zone
+            )
+        """);
+        await _context.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_kiro_licenses_Tier" ON kiro_licenses ("Tier")
+        """);
+        await _context.Database.ExecuteSqlRawAsync("DELETE FROM kiro_licenses");
         _logger.LogInformation("Existing data cleaned.");
 
         // --- 1. Create 5000 professionals ---
@@ -209,12 +223,15 @@ public class SeedDevelopmentDataJob
 
         int totalRecords = 0;
         var usageBatch = new List<string>(BatchSize);
+        var tierCounts = new Dictionary<string, int>();
+        foreach (var t in SubscriptionTiers) tierCounts[t] = 0;
 
         for (int profIdx = 0; profIdx < professionals.Count; profIdx++)
         {
             var prof = professionals[profIdx];
             var activityRate = 0.6 + random.NextDouble() * 0.35;
             var tier = SubscriptionTiers[random.Next(SubscriptionTiers.Length)];
+            tierCounts[tier]++;
             var preferredClient = ClientTypes[random.Next(ClientTypes.Length)];
 
             var currentDate = startDate;
@@ -233,7 +250,7 @@ public class SeedDevelopmentDataJob
                     var conversations = random.Next(1, 25);
                     var messages = conversations * random.Next(3, 15);
                     var creditsUsed = Math.Round(conversations * (0.5 + random.NextDouble() * 2.5), 2);
-                    var overageEnabled = tier == "Enterprise";
+                    var overageEnabled = tier == "Pro Max" || tier == "Power";
                     var overageCredits = overageEnabled && random.NextDouble() > 0.7
                         ? Math.Round(random.NextDouble() * 5, 2) : 0;
                     var overageCap = overageEnabled ? 50.0 : 0;
@@ -284,6 +301,28 @@ public class SeedDevelopmentDataJob
             GROUP BY "Date"
             ON CONFLICT ("Date") DO UPDATE SET "RecordCount" = EXCLUDED."RecordCount", "CachedAt" = now()
         """);
+
+        // --- 6. Seed kiro_licenses ---
+        _logger.LogInformation("Seeding kiro_licenses table...");
+
+        var creditsPerTier = new Dictionary<string, double>
+        {
+            ["Pro"] = 1000,
+            ["Pro+"] = 2000,
+            ["Pro Max"] = 5000,
+            ["Power"] = 10000
+        };
+
+        foreach (var (tier, count) in tierCounts)
+        {
+            var credits = creditsPerTier.GetValueOrDefault(tier, 1000);
+            await _context.Database.ExecuteSqlRawAsync($"""
+                INSERT INTO kiro_licenses ("Id", "Tier", "Quantity", "CreditsPerLicense", "CreatedAt")
+                VALUES (gen_random_uuid(), '{EscapeSql(tier)}', {count}, {credits.ToString(System.Globalization.CultureInfo.InvariantCulture)}, now())
+            """);
+        }
+
+        _logger.LogInformation("Seeded kiro_licenses: {Tiers}", string.Join(", ", tierCounts.Select(kv => $"{kv.Key}={kv.Value}")));
 
         _logger.LogInformation(
             "SeedDevelopmentDataJob completed. Professionals: {Profs}, Squads: {Squads}, Assignments: {Assigns}, Usage records: {Records}",
